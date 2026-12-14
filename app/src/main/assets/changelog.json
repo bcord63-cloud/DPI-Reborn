@@ -1,0 +1,143 @@
+{
+  "nota": "Reconstruído a partir do que foi desenvolvido nas conversas do projeto. O histórico de commits do GitHub não foi acessado, então as datas exatas de cada etapa não estão disponíveis.",
+  "versions": [
+    {
+      "version": "v1.2.0",
+      "title": "Contas, Owner e Loja",
+      "date": "2026-12-12",
+      "status": "current",
+      "sections": {
+        "Novas funcionalidades": [
+          "Tela de entrada com login, criar conta, e Continuar sem conta (modo local preservado)",
+          "Sessão guardada com criptografia (Android Keystore); sair da conta",
+          "Área exclusiva do Owner (painel, cadastro de PKG com leitura de metadados, capa, publicar/despublicar/remover, histórico)",
+          "Loja dinâmica no servidor e botão Enviar para o PS4 por FTP com progresso, cancelar e histórico"
+        ],
+        "Segurança": [
+          "Papel de Owner definido só no servidor (regras RLS); nenhuma senha de administrador no app",
+          "Senhas tratadas pelo servidor com hash; o app nunca as guarda"
+        ],
+        "Limitações": [
+          "Requer servidor Supabase criado por você (backend/LEIA-ME.md); sem ele o app funciona no modo local",
+          "Sem e-mail real: não há recuperação automática de senha",
+          "Porta FTP 2121 e pasta /data/pkg não foram verificadas em PS4 real; código não foi compilado nem testado"
+        ]
+      }
+    },
+    {
+      "version": "v1.1.0",
+      "title": "Atualização atual",
+      "date": "2026-11-25",
+      "status": "previous",
+      "sections": {
+        "Novas funcionalidades": [
+          "Aba Apps exclusiva para PS4: catálogo com categorias Emuladores, Homebrew, Mídia, Ferramentas e Outros, busca, ordenação, favoritos e vistos recentemente",
+          "Cada item é verificado ao vivo (API de releases do GitHub): versão, data, tamanho, publicador e SHA-256 quando existe",
+          "Descobrir: busca de projetos de PS4 no GitHub, marcados como não verificados",
+          "Meus links: cadastre o link de um .pkg, baixe no celular (sem limite de 30 MB) e envie ao PS4",
+          "Área do YouTube com o módulo AdBlocker: instala o plugin yt_adblock.prx e a entrada no plugins.ini pelo FTP do GoldHEN, com backup, sem duplicar e sem mexer em outros plugins",
+          "Capas e ícones de projetos do GitHub com cache de imagens",
+          "Tela de changelog e diagnóstico de erros em Configurações"
+        ],
+        "Correções": [
+          "Fluxo de permissão \"Acesso a todos os arquivos\" não derruba mais o app em aparelhos sem a tela específica (tenta alternativas e avisa)",
+          "Seletor de pastas: o app oferece o seletor oficial do Android, o navegador de pastas do app e a importação de PKG, e trata a falta de seletor sem fechar",
+          "Fechamentos inesperados agora ficam registrados em Configurações → Diagnóstico para análise"
+        ],
+        "Mudanças técnicas": [
+          "Catálogo em catalog.json atualizável sem novo APK (online, cópia salva ou embutido)",
+          "Downloads pelo DownloadManager do Android, só HTTPS, com verificação de PKG e de SHA-256"
+        ],
+        "Limitações conhecidas": [
+          "Nada foi testado em um PS4 real nem compilado no ambiente de desenvolvimento",
+          "A porta 2121 do FTP do GoldHEN e o caminho do YouTube no PS4 não foram verificados",
+          "Versão para iOS não existe: veja docs/IOS.md"
+        ]
+      }
+    },
+    {
+      "version": "Etapa 5",
+      "title": "Seletor de pastas próprio e Apps por link",
+      "date": null,
+      "status": "released",
+      "sections": {
+        "Novas funcionalidades": [
+          "Navegador de pastas dentro do app, no estilo do DirectPackageInstaller",
+          "Aba Apps: PKG por link com download e envio"
+        ],
+        "Funcionalidades removidas": [
+          "Catálogo genérico (Android/PC) e suas telas de detalhes, substituídos nesta atualização pelo catálogo exclusivo de PS4"
+        ]
+      }
+    },
+    {
+      "version": "Etapa 4",
+      "title": "Navegação em abas e importação de PKG",
+      "date": null,
+      "status": "released",
+      "sections": {
+        "Novas funcionalidades": [
+          "Barra inferior com abas reorganizadas",
+          "Importar PKG avulso com checagem do cabeçalho",
+          "Avisos de permissão revogada e pasta indisponível",
+          "Aviso \"Em breve\" da versão iOS"
+        ]
+      }
+    },
+    {
+      "version": "Etapa 3",
+      "title": "Todo o celular",
+      "date": null,
+      "status": "released",
+      "sections": {
+        "Novas funcionalidades": [
+          "Busca de PKG em todo o armazenamento com a permissão \"Acesso a todos os arquivos\", inclusive a pasta Download"
+        ]
+      }
+    },
+    {
+      "version": "Etapa 2",
+      "title": "Método GoldHEN (payload do DirectPackageInstaller)",
+      "date": null,
+      "status": "released",
+      "sections": {
+        "Novas funcionalidades": [
+          "Envio ao PS4 sem o app Remote Package Installer, usando o payload do DirectPackageInstaller via servidor de payloads do GoldHEN",
+          "Método por console: Auto, RPI ou GoldHEN"
+        ],
+        "Mudanças técnicas": [
+          "Licença do projeto passou a GPL-3.0 por causa do payload"
+        ]
+      }
+    },
+    {
+      "version": "v1.0.0",
+      "title": "Base do aplicativo",
+      "date": null,
+      "status": "released",
+      "sections": {
+        "Novas funcionalidades": [
+          "Biblioteca de PKG com capa, título e ID lidos do cabeçalho",
+          "Cadastro de console e envio pela API do Remote Package Installer",
+          "Servidor HTTP no celular com suporte a Range",
+          "Histórico de envios com progresso, velocidade e tempo restante",
+          "Gerenciador de arquivos (mover e excluir)",
+          "Tema preto e roxo"
+        ]
+      }
+    },
+    {
+      "version": "Próximas atualizações",
+      "title": "Planejado (sem data e sem garantia)",
+      "date": null,
+      "status": "planned",
+      "sections": {
+        "Em avaliação": [
+          "App para iOS como projeto separado em SwiftUI (exige Mac e Xcode)",
+          "Configuração do SponsorBlock em /data/youtube/config.json, quando o formato for fornecido",
+          "Mais fontes de catálogo para PS4"
+        ]
+      }
+    }
+  ]
+}

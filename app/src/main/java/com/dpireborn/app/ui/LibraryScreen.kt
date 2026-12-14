@@ -106,7 +106,9 @@ fun LibraryScreen(vm: AppViewModel, onGoTransfers: () -> Unit) {
         if (StoragePermission.hasAllFiles(ctx)) {
             vm.addAllStorage()
         } else if (android.os.Build.VERSION.SDK_INT >= 30) {
-            settingsLauncher.launch(StoragePermission.settingsIntent(ctx))
+            if (!StoragePermission.launchSettings(ctx) { settingsLauncher.launch(it) }) {
+                vm.messages.tryEmit("Não consegui abrir os ajustes. Abra Configurações do Android > Apps > DPI Reborn > Permissões")
+            }
         } else {
             legacyLauncher.launch(
                 arrayOf(

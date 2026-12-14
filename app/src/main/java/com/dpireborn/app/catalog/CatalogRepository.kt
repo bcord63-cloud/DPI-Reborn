@@ -1,6 +1,7 @@
 package com.dpireborn.app.catalog
 
 import android.content.Context
+import com.dpireborn.app.util.CrashLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -10,6 +11,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -17,9 +19,9 @@ import java.util.TimeZone
 private class GhHttpException(val code: Int) : Exception("HTTP $code")
 
 /**
- * Catálogo atualizável: lê o catalog.json (online > cache > embutido) e confere cada fonte ao vivo.
- * Versão, tamanho, data, link e hash dos arquivos vêm da própria fonte (API de releases do GitHub);
- * o catálogo só diz QUAL projeto/página existe e em que categoria ele fica.
+ * Catálogo atualizável de apps de PS4: lê o catalog.json (online > cópia salva > embutido) e confere cada fonte ao
+ * vivo. Versão, tamanho, data, link e SHA-256 vêm da própria fonte (API de releases do GitHub). O catálogo diz só
+ * QUAL projeto existe, de que categoria é e que arquivo procurar.
  */
 class CatalogRepository(private val ctx: Context) {
     companion object {
@@ -38,8 +40,7 @@ class CatalogRepository(private val ctx: Context) {
 
     private fun dateOf(s: String?): Long {
         if (s.isNullOrBlank()) return 0L
-        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd")
-        for (p in patterns) {
+        for (p in listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd")) {
             try {
                 val f = SimpleDateFormat(p, Locale.US)
                 f.timeZone = TimeZone.getTimeZone("UTC")
@@ -58,6 +59,8 @@ class CatalogRepository(private val ctx: Context) {
         return out
     }
 
+    private fun JSONObject.optStr(key: String): String? = optString(key, "").ifBlank { null }
+
     fun parseCatalog(text: String): List<CatalogApp> {
         val arr = JSONObject(text).getJSONArray("apps")
         val out = ArrayList<CatalogApp>()
@@ -65,32 +68,29 @@ class CatalogRepository(private val ctx: Context) {
             try {
                 val o = arr.getJSONObject(i)
                 val src = o.getString("sourceUrl")
-                if (!UrlGuard.isSafeHttps(src)) continue // fonte sem HTTPS válido não entra
-                val gh = o.optString("github", "").takeIf { repoRegex.matches(it) }
+                if (!UrlGuard.isSafeHttps(src)) continue
                 out.add(
                     CatalogApp(
-                        id = o.getString("id"),
-                        name = o.getString("name"),
+                        id = o.getString("id"), name = o.getString("name"),
                         description = o.optString("description", ""),
-                        category = o.optString("category", "Aplicativos diversos"),
+                        category = o.optString("category", "Outros"),
                         platforms = o.optJSONArray("platforms").strings(),
                         developer = o.optString("developer", "Não informado"),
                         sourceUrl = src,
-                        github = gh,
-                        assetRegex = o.optString("assetRegex", "").ifBlank { null },
-                        license = o.optString("license", "").ifBlank { null },
+                        github = o.optStr("github")?.takeIf { repoRegex.matches(it) },
+                        assetRegex = o.optStr("assetRegex"), license = o.optStr("license"),
                         added = dateOf(o.optString("added", "")),
                         removed = o.optBoolean("removed", false),
+                        compat = o.optStr("compat"), emulates = o.optStr("emulates"), special = o.optStr("special"),
                     )
                 )
             } catch (e: Exception) {
-                // entrada malformada: ignora só ela
+                CrashLog.log("catalogo", "entrada malformada ignorada", e)
             }
         }
         return out.filter { !it.removed }.distinctBy { it.id }
     }
 
-    /** Catálogo em uso: cópia baixada da internet, se existir; senão o embutido no app. */
     fun loadApps(): Pair<List<CatalogApp>, String> {
         try {
             if (remoteFile.exists()) {
@@ -98,7 +98,7 @@ class CatalogRepository(private val ctx: Context) {
                 if (l.isNotEmpty()) return l to "Catálogo atualizado pela internet (cópia salva)"
             }
         } catch (e: Exception) {
-            // cópia corrompida: cai para o embutido
+            CrashLog.log("catalogo", "cópia salva corrompida", e)
         }
         val text = ctx.assets.open("catalog.json").bufferedReader().use { it.readText() }
         return parseCatalog(text) to "Catálogo embutido no app"
@@ -141,30 +141,28 @@ class CatalogRepository(private val ctx: Context) {
     suspend fun fetchRemote(): String? = withContext(Dispatchers.IO) {
         try {
             val r = request(CATALOG_URL, accept = "application/json")
-            if (r.code != 200) {
-                return@withContext "Catálogo online indisponível (HTTP ${r.code}); usando o último catálogo salvo"
-            }
-            if (parseCatalog(r.body).isEmpty()) {
-                return@withContext "Catálogo online inválido ou vazio; usando o último catálogo salvo"
-            }
+            if (r.code != 200) return@withContext "Catálogo online indisponível (HTTP ${r.code}); usando o último salvo"
+            if (parseCatalog(r.body).isEmpty()) return@withContext "Catálogo online inválido ou vazio; usando o último salvo"
             val tmp = File(remoteFile.parentFile, remoteFile.name + ".tmp")
             tmp.writeText(r.body)
             if (!tmp.renameTo(remoteFile)) remoteFile.writeText(r.body)
             null
         } catch (e: Exception) {
-            "Sem conexão com o catálogo online; usando o último catálogo salvo"
+            "Sem conexão com o catálogo online; usando o último salvo"
         }
     }
 
     suspend fun verify(app: CatalogApp, previous: CatalogEntry?): CatalogEntry = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         try {
-            if (app.github != null) verifyGithub(app, now) else verifyPage(app, now)
+            val e = if (app.github != null) verifyGithub(app, now) else verifyPage(app, now)
+            e.copy(previousVersion = previous?.release?.version)
         } catch (e: GhHttpException) {
             if (e.code == 403 || e.code == 429) {
                 CatalogEntry(
                     app, previous?.release, previous?.status ?: SourceStatus.UNCHECKED,
                     "Limite de consultas do GitHub atingido; mostrando a última verificação", previous?.checkedAt ?: 0L,
+                    previous?.previousVersion,
                 )
             } else {
                 CatalogEntry(app, null, SourceStatus.UNAVAILABLE, "O GitHub respondeu HTTP ${e.code}", now)
@@ -172,7 +170,8 @@ class CatalogRepository(private val ctx: Context) {
         } catch (e: Exception) {
             CatalogEntry(
                 app, previous?.release, SourceStatus.UNAVAILABLE,
-                "Não foi possível consultar a fonte agora (sem internet ou site fora do ar)", now,
+                "Não foi possível consultar a fonte agora (sem internet ou fora do ar)", now,
+                previous?.previousVersion,
             )
         }
     }
@@ -181,7 +180,6 @@ class CatalogRepository(private val ctx: Context) {
         val r = request("$base/releases/latest", accept = GH_ACCEPT)
         if (r.code == 200) return JSONObject(r.body)
         if (r.code != 404) throw GhHttpException(r.code)
-        // Sem "latest": o projeto pode ter só pré-lançamentos.
         val l = request("$base/releases?per_page=5", accept = GH_ACCEPT)
         if (l.code == 404) return null
         if (l.code != 200) throw GhHttpException(l.code)
@@ -195,11 +193,11 @@ class CatalogRepository(private val ctx: Context) {
 
     private fun verifyGithub(app: CatalogApp, now: Long): CatalogEntry {
         val rel = latestRelease("https://api.github.com/repos/${app.github}")
-            ?: return CatalogEntry(app, null, SourceStatus.UNAVAILABLE, "Nenhuma release publicada neste repositório", now)
+            ?: return CatalogEntry(app, null, SourceStatus.LINK, "Nenhuma release publicada neste repositório. Veja a página do projeto.", now)
         val tag = rel.optString("tag_name", "").ifBlank { rel.optString("name", "?") }
         val pre = rel.optBoolean("prerelease")
         val published = dateOf(rel.optString("published_at", ""))
-        val publisher = rel.optJSONObject("author")?.optString("login", "")?.ifBlank { null }
+        val publisher = rel.optJSONObject("author")?.optStr("login")
         val htmlUrl = rel.optString("html_url", "").takeIf { UrlGuard.isSafeHttps(it) }
         val re = app.assetRegex?.let { try { Regex(it) } catch (e: Exception) { null } }
         val assets = rel.optJSONArray("assets") ?: JSONArray()
@@ -211,21 +209,17 @@ class CatalogRepository(private val ctx: Context) {
                 break
             }
         }
-        val dl = chosen?.optString("browser_download_url", "")
-        val host = if (dl != null) UrlGuard.host(dl) else ""
-        val okUrl = dl != null && UrlGuard.isSafeHttps(dl) && (host == "github.com" || host.endsWith(".github.com") || host.endsWith("githubusercontent.com"))
+        val dl = chosen?.optString("browser_download_url", "") ?: ""
+        val host = UrlGuard.host(dl)
+        val okUrl = UrlGuard.isSafeHttps(dl) && (host == "github.com" || host.endsWith(".github.com") || host.endsWith("githubusercontent.com"))
         if (chosen == null || !okUrl) {
             val r = ResolvedRelease(tag, published, publisher, null, 0L, null, null, pre, htmlUrl)
-            return CatalogEntry(
-                app, r, SourceStatus.LINK,
-                "Release $tag encontrada, mas sem arquivo compatível para baixar aqui. Use a página oficial.", now,
-            )
+            return CatalogEntry(app, r, SourceStatus.LINK, "Release $tag encontrada, mas sem arquivo compatível. Use a página do projeto.", now)
         }
         val digest = chosen.optString("digest", "").removePrefix("sha256:").takeIf { it.length == 64 }
         val r = ResolvedRelease(
-            version = tag, publishedAt = published, publisher = publisher,
-            assetName = chosen.optString("name", "arquivo"), size = chosen.optLong("size", 0L),
-            downloadUrl = dl, sha256 = digest, prerelease = pre, releaseUrl = htmlUrl,
+            tag, published, publisher, chosen.optString("name", "arquivo"), chosen.optLong("size", 0L),
+            dl, digest, pre, htmlUrl,
         )
         return CatalogEntry(app, r, SourceStatus.DOWNLOAD, null, now)
     }
@@ -234,16 +228,36 @@ class CatalogRepository(private val ctx: Context) {
         var r = request(app.sourceUrl, "HEAD", readBody = false)
         if (r.code == 403 || r.code == 405 || r.code == 501) r = request(app.sourceUrl, "GET", readBody = false)
         return when {
-            r.code in 200..399 -> CatalogEntry(app, null, SourceStatus.LINK, "Página oficial respondeu normalmente", now)
+            r.code in 200..399 -> CatalogEntry(app, null, SourceStatus.LINK, "Página respondeu normalmente", now)
             r.code == 401 || r.code == 403 || r.code == 429 || r.code == 999 -> CatalogEntry(
-                app, null, SourceStatus.LINK,
-                "O site não permite verificação automática; abra a página oficial para confirmar", now,
+                app, null, SourceStatus.LINK, "O site não permite verificação automática; abra a página para confirmar", now,
             )
-            else -> CatalogEntry(app, null, SourceStatus.UNAVAILABLE, "A página oficial respondeu HTTP ${r.code}", now)
+            else -> CatalogEntry(app, null, SourceStatus.UNAVAILABLE, "A página respondeu HTTP ${r.code}", now)
         }
     }
 
-    // ---------- Última verificação salva (para mostrar offline) ----------
+    /** Busca projetos no GitHub (API oficial). Resultados NÃO são verificados nem tratados como confiáveis. */
+    suspend fun discover(term: String): List<Candidate> = withContext(Dispatchers.IO) {
+        val q = URLEncoder.encode("${term.trim()} ps4 in:name,description,topics", "UTF-8")
+        val r = request("https://api.github.com/search/repositories?q=$q&sort=updated&per_page=15", accept = GH_ACCEPT)
+        if (r.code != 200) throw GhHttpException(r.code)
+        val items = JSONObject(r.body).optJSONArray("items") ?: JSONArray()
+        val out = ArrayList<Candidate>()
+        for (i in 0 until items.length()) {
+            val o = items.getJSONObject(i)
+            val url = o.optString("html_url", "")
+            if (!UrlGuard.isSafeHttps(url)) continue
+            out.add(
+                Candidate(
+                    o.optString("full_name", "?"), o.optString("description", "").let { if (it == "null") "" else it },
+                    o.optInt("stargazers_count"), dateOf(o.optString("pushed_at", "")), url,
+                )
+            )
+        }
+        out
+    }
+
+    // ---------- Última verificação salva (aparece mesmo sem internet) ----------
 
     fun saveStates(list: List<CatalogEntry>) {
         try {
@@ -251,6 +265,7 @@ class CatalogRepository(private val ctx: Context) {
             for (e in list) {
                 val o = JSONObject().put("id", e.app.id).put("status", e.status.name)
                     .put("note", e.note ?: JSONObject.NULL).put("checkedAt", e.checkedAt)
+                    .put("prev", e.previousVersion ?: JSONObject.NULL)
                 e.release?.let { r ->
                     o.put(
                         "release",
@@ -267,7 +282,7 @@ class CatalogRepository(private val ctx: Context) {
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(stateFile)) stateFile.writeText(arr.toString())
         } catch (e: Exception) {
-            // cache é só conveniência
+            CrashLog.log("catalogo", "não foi possível salvar a verificação", e)
         }
     }
 
@@ -276,10 +291,7 @@ class CatalogRepository(private val ctx: Context) {
         try {
             if (stateFile.exists()) {
                 val arr = JSONArray(stateFile.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    saved[o.getString("id")] = o
-                }
+                for (i in 0 until arr.length()) saved[arr.getJSONObject(i).getString("id")] = arr.getJSONObject(i)
             }
         } catch (e: Exception) {
             saved.clear()
@@ -295,7 +307,7 @@ class CatalogRepository(private val ctx: Context) {
                         it.optBoolean("pre"), s(it, "page"),
                     )
                 }
-                CatalogEntry(a, r, SourceStatus.valueOf(o.getString("status")), s(o, "note"), o.optLong("checkedAt"))
+                CatalogEntry(a, r, SourceStatus.valueOf(o.getString("status")), s(o, "note"), o.optLong("checkedAt"), s(o, "prev"))
             } catch (e: Exception) {
                 CatalogEntry(a, null, SourceStatus.UNCHECKED, null, 0L)
             }

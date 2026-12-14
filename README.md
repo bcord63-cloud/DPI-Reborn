@@ -4,13 +4,14 @@ Aplicativo Android (Kotlin + Jetpack Compose) para organizar PKG de PS4 e enviá
 
 ## O que ele faz
 
-## Navegação (3 abas)
+## Navegação (4 abas)
 
 - **Início**: lista de **PKGs** (capa, título, ID, versão) com envio ao PS4, mais as abas internas **Console** e **Envios**. Mostra o aviso de novidade da versão iOS ("em breve").
 - **Arquivos**: **Selecionar pasta**, **Importar PKG**, **Atualizar** e o gerenciador (mover/excluir). Mostra avisos de permissão revogada ou pasta indisponível.
-- **Configurações**: ajustes, armazenamento e informações do app.
+- **Apps** (exclusivo PS4): **Catálogo** por categorias (Emuladores, Homebrew, Mídia, Ferramentas, Outros) com busca, ordenação, favoritos, capa e ícone; cada item é verificado ao vivo (API de releases do GitHub: versão, data, tamanho, publicador, SHA-256 quando existe). **Descobrir** procura projetos de PS4 no GitHub (resultados NÃO verificados). **Meus links** baixa um `.pkg` por link https (sem limite de 30 MB) e envia ao PS4 ("Baixar e enviar"). O card do **YouTube** abre um menu com o módulo **AdBlocker** (instala `yt_adblock.prx` e a entrada do `plugins.ini` pelo FTP do GoldHEN, com backup e sem duplicar).
+- **Configurações**: ajustes, armazenamento, changelog, **diagnóstico de erros** (fechamentos inesperados ficam registrados e podem ser copiados) e informações do app.
 
-**Seletor de pastas próprio**: em vez do seletor do Android (que bloqueia Download), o app tem o seu, no estilo do DirectPackageInstaller: navega pelos caminhos reais do armazenamento interno e do cartão SD, com atalhos para Download, Documents e DCIM. "Usar esta pasta" adiciona à biblioteca; tocar num `.pkg` importa só aquele arquivo. Exige a permissão "Acesso a todos os arquivos" (o app leva você à tela certa do Android).
+**Adicionar pasta**: o app oferece o seletor oficial do Android (SAF), um **navegador de pastas próprio**, que acessa Download, e **Importar PKG** (um arquivo). O navegador próprio: navega pelos caminhos reais do armazenamento interno e do cartão SD, com atalhos para Download, Documents e DCIM. "Usar esta pasta" adiciona à biblioteca; tocar num `.pkg` importa só aquele arquivo. Exige a permissão "Acesso a todos os arquivos" (o app leva você à tela certa do Android).
 
 ## Telas de antes
 
@@ -51,7 +52,7 @@ Erros do payload aparecem como notificação "DPI: ..." na tela do PS4.
 - O `dpi_payload.bin` é o binário que acompanha o código do DirectPackageInstaller. O código C dele (`Payload/main.c`, `Payload/info.c`) foi lido e os textos do binário conferem, mas o código de máquina não foi auditado.
 - O app não baixa jogos, e o envio só funciona com PKG que você já tem.
 
-Preparo para iOS: `docs/IOS.md`.
+Catálogo: `catalog/catalog.json` (veja `docs/CATALOGO.md`). iOS: `docs/IOS.md` (não existe versão iOS).
 
 ## Licença
 
@@ -69,3 +70,6 @@ O APK é de debug (assinado com a chave de debug). Para instalar, permita "insta
 ## Requisitos de build
 
 JDK 17, Gradle 8.10.2, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 26.
+
+## v1.2.0: contas, Owner e Loja
+Login/cadastro/modo sem conta, painel do Owner e Loja dinâmica usam um servidor Supabase. Veja `backend/LEIA-ME.md`. Nenhuma senha de administrador existe no código.

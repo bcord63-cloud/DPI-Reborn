@@ -1,6 +1,6 @@
 package com.dpireborn.app.catalog
 
-/** Entrada do catálogo (vem do catalog.json: remoto, em cache ou embutido). Nada aqui é fixo no código. */
+/** Entrada do catálogo de PS4, lida do catalog.json (online, cópia salva ou embutido). */
 data class CatalogApp(
     val id: String,
     val name: String,
@@ -14,7 +14,13 @@ data class CatalogApp(
     val license: String?,
     val added: Long,
     val removed: Boolean,
-)
+    val compat: String?,
+    val emulates: String?,
+    val special: String?,
+) {
+    val coverUrl: String? get() = github?.let { "https://opengraph.githubassets.com/1/$it" }
+    val iconUrl: String? get() = github?.let { "https://github.com/${it.substringBefore('/')}.png?size=96" }
+}
 
 /** Dados lidos ao vivo da fonte (release do GitHub). */
 data class ResolvedRelease(
@@ -27,7 +33,9 @@ data class ResolvedRelease(
     val sha256: String?,
     val prerelease: Boolean,
     val releaseUrl: String?,
-)
+) {
+    val isPkg: Boolean get() = assetName?.endsWith(".pkg", ignoreCase = true) == true
+}
 
 enum class SourceStatus { DOWNLOAD, LINK, UNCHECKED, UNAVAILABLE }
 
@@ -37,38 +45,26 @@ data class CatalogEntry(
     val status: SourceStatus,
     val note: String?,
     val checkedAt: Long,
+    val previousVersion: String? = null,
 ) {
-    val canDownload: Boolean get() = status == SourceStatus.DOWNLOAD && release?.downloadUrl != null
+    /** Baixar dentro do app só vale para PKG com arquivo verificado. */
+    val canDownloadPkg: Boolean get() = status == SourceStatus.DOWNLOAD && release?.isPkg == true && release.downloadUrl != null
+    val hasUpdate: Boolean get() = previousVersion != null && release != null && previousVersion != release.version
 }
 
-enum class DlStatus { RUNNING, DONE, FAILED, CANCELLED }
-
-data class DownloadRecord(
-    val id: String,
-    val appId: String,
-    val appName: String,
-    val fileName: String,
+/** Resultado de busca no GitHub: candidato NÃO verificado. */
+data class Candidate(
+    val fullName: String,
+    val description: String,
+    val stars: Int,
+    val updatedAt: Long,
     val url: String,
-    val sha256: String?,
-    val dmId: Long,
-    val status: DlStatus,
-    val size: Long,
-    val received: Long,
-    val startedAt: Long,
-    val endedAt: Long,
-    val path: String,
-    val detail: String,
-    val hashState: String, // "ok", "none"
-) {
-    val progress: Float
-        get() = if (size <= 0L) 0f else (received.toDouble() / size.toDouble()).coerceIn(0.0, 1.0).toFloat()
-    val isPkg: Boolean get() = fileName.endsWith(".pkg", ignoreCase = true)
-}
+)
 
 object UrlGuard {
     private val ipLike = Regex("^[0-9.]+$")
 
-    /** Aceita só HTTPS com nome de domínio público (sem IP, localhost ou credenciais na URL). */
+    /** Só HTTPS com nome de domínio (sem IP, localhost ou usuário/senha na URL). */
     fun isSafeHttps(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val u = try {
@@ -76,9 +72,8 @@ object UrlGuard {
         } catch (e: Exception) {
             return false
         }
-        if (!"https".equals(u.scheme, ignoreCase = true)) return false
+        if (!"https".equals(u.scheme, ignoreCase = true) || u.userInfo != null) return false
         val h = u.host ?: return false
-        if (u.userInfo != null) return false
         if (h == "localhost" || h.endsWith(".local") || h.contains(":") || ipLike.matches(h)) return false
         return h.contains('.')
     }

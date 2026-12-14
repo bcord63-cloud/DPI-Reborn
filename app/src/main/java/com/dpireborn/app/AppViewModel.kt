@@ -42,6 +42,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val imported = MutableStateFlow(store.loadImported())
     /** Seletor de pastas do próprio app (sem o seletor do Android). */
     val showPicker = MutableStateFlow(false)
+    val showBrowser = MutableStateFlow(false)
     /** Problemas por pasta (chave = uri da pasta): permissão revogada, pasta indisponível. */
     val folderProblems = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -169,6 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 say("PKG importado: ${item.name}")
                 rescan()
             } catch (e: Exception) {
+                com.dpireborn.app.util.CrashLog.log("importar", "falha ao importar PKG", e)
                 say("Falha ao importar: ${e.message ?: "erro de leitura"}")
             }
         }
@@ -277,6 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 pkgInfo.value = HashMap(infos)
                 store.savePkgCache(pkgCache)
             } catch (e: Exception) {
+                com.dpireborn.app.util.CrashLog.log("varredura", "erro ao ler as pastas", e)
                 say("Erro ao ler as pastas: ${e.message}")
             } finally {
                 scanning.value = false

@@ -1,10 +1,24 @@
-# Preparação para uma versão iOS
+# DPI Reborn para iOS: estado e plano
 
-Hoje só existe o app Android. A tela inicial mostra o aviso "Em breve" (texto em `strings.xml`, `ios_notice`). Nada aqui converte o APK em app de iPhone: a versão iOS será um projeto independente (Swift/SwiftUI).
+**Estado: não existe versão para iOS.** Não foi possível criar nem compilar um app de iPhone neste ambiente: ele exige um Mac com Xcode, conta de desenvolvedor Apple e testes em aparelho. O app Android não pode ser convertido; a versão iOS será um projeto independente em Swift/SwiftUI. O aviso "Em breve" no app Android é só um aviso.
 
-O que já está separado para facilitar isso:
+## O que já pode ser compartilhado (sem reescrever)
 
-- **Protocolos de envio** documentados no README (RPI na porta 12800, payload GoldHEN, manifesto JSON e servidor HTTP com Range) podem ser reimplementados em qualquer linguagem.
-- **Camadas do Android**: `data/`, `net/` e `transfer/` (rede e envio) não dependem de Compose; só `ui/` é específico.
+- **`catalog/catalog.json`**: lista de apps de PS4 (nome, categoria, repositório, regex do arquivo, compatibilidade). Independente de plataforma.
+- **`assets/changelog.json`**: histórico de versões em JSON.
+- **Verificação das fontes**: API de releases do GitHub (versão, data, tamanho, SHA-256), descrita em `CatalogRepository.kt`. É HTTP + JSON e se reimplementa em Swift com `URLSession`.
+- **Protocolos de envio ao PS4** (README): API do Remote Package Installer (porta 12800), payload do GoldHEN, manifesto JSON e servidor HTTP com Range. Também reimplementáveis em Swift.
+- **Protocolo FTP do módulo YouTube**: comandos em `FtpClient.kt` e regras de merge do `plugins.ini` em `YtAdblockViewModel.kt`.
 
-Limites a avaliar antes de começar: a Apple restringe HTTP sem TLS (App Transport Security) e servidores em segundo plano, e distribuição fora da App Store exige condições específicas. Isso não foi analisado a fundo aqui.
+## O que é específico do Android
+
+Interface (`ui/`), DownloadManager, Storage Access Framework, serviço em primeiro plano e permissões.
+
+## Pontos a avaliar antes de começar o iOS
+
+- App Transport Security (HTTP sem TLS na rede local exige exceção declarada).
+- Servidor HTTP em segundo plano no iPhone é limitado pelo sistema.
+- Regras da App Store para apps que instalam conteúdo em consoles com jailbreak (a distribuição pode ter de ser fora da App Store).
+- Favoritos e sincronização entre aparelhos exigiriam um backend próprio, que não existe hoje.
+
+Nada disso foi analisado a fundo ou testado.

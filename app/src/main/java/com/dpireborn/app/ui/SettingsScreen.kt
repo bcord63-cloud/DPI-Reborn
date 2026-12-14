@@ -61,8 +61,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun SettingsScreen(vm: AppViewModel) {
+fun SettingsScreen(vm: AppViewModel, onChangelog: () -> Unit = {}) {
     val ctx = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var diag by remember { mutableStateOf(com.dpireborn.app.util.CrashLog.read()) }
     val accent by vm.accent.collectAsStateWithLifecycle()
     val grid by vm.gridView.collectAsStateWithLifecycle()
     val port by vm.serverPort.collectAsStateWithLifecycle()
@@ -208,6 +210,40 @@ fun SettingsScreen(vm: AppViewModel) {
                 onClick = { vm.clearCache() },
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text("Limpar cache") }
+        }
+
+        SectionCard {
+            Text("Novidades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Histórico de versões do DPI Reborn e o que vem a seguir.",
+                style = MaterialTheme.typography.bodySmall, color = TextSecondary, modifier = Modifier.padding(top = 6.dp),
+            )
+            OutlinedButton(onClick = onChangelog, modifier = Modifier.padding(top = 8.dp)) { Text("Ver changelog") }
+        }
+
+        SectionCard {
+            Text("Diagnóstico de erros", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (diag.isBlank()) {
+                Text(
+                    text = "Nenhum erro registrado. Se o app fechar sozinho, o motivo aparece aqui na próxima vez que você abrir.",
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary, modifier = Modifier.padding(top = 6.dp),
+                )
+            } else {
+                Text(
+                    text = diag.take(1500),
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary, modifier = Modifier.padding(top = 6.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(diag))
+                        vm.messages.tryEmit("Diagnóstico copiado")
+                    }) { Text("Copiar tudo") }
+                    OutlinedButton(onClick = {
+                        com.dpireborn.app.util.CrashLog.clear()
+                        diag = ""
+                    }) { Text("Limpar") }
+                }
+            }
         }
 
         SectionCard {
